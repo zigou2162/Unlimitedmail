@@ -7,12 +7,14 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.drawerlayout.widget.DrawerLayout;
 import java.util.List;
@@ -26,13 +28,12 @@ public class MailboxActivity extends AppCompatActivity {
     private MailAccount currentAccount;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    // 统一的 MD3 颜色规范
-    private static final int MD3_SURFACE = Color.parseColor("#FEF7FF");         // 全局背景 (Surface)
-    private static final int MD3_SURFACE_CONTAINER = Color.parseColor("#F3EDF7"); // 卡片容器色
-    private static final int MD3_PRIMARY = Color.parseColor("#6750A4");           // 主题紫 (Primary)
-    private static final int MD3_ON_PRIMARY = Color.parseColor("#FFFFFF");      // 主按钮文字白
-    private static final int MD3_ON_SURFACE = Color.parseColor("#1D1B20");      // 正文字体深色
-    private static final int MD3_OUTLINE = Color.parseColor("#79747E");           // 辅助提示灰色
+    private static final int MD3_SURFACE = Color.parseColor("#FEF7FF");         
+    private static final int MD3_SURFACE_CONTAINER = Color.parseColor("#F3EDF7"); 
+    private static final int MD3_PRIMARY = Color.parseColor("#6750A4");           
+    private static final int MD3_ON_PRIMARY = Color.parseColor("#FFFFFF");      
+    private static final int MD3_ON_SURFACE = Color.parseColor("#1D1B20");      
+    private static final int MD3_OUTLINE = Color.parseColor("#79747E");           
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,15 +41,12 @@ public class MailboxActivity extends AppCompatActivity {
 
         storage = new StorageManager(this);
 
-        // 1. 根布局 DrawerLayout
         drawerLayout = new DrawerLayout(this);
 
-        // --- 主页面结构 ---
         LinearLayout mainLayout = new LinearLayout(this);
         mainLayout.setOrientation(LinearLayout.VERTICAL);
         mainLayout.setBackgroundColor(MD3_SURFACE);
 
-        // 顶部标题栏 (TopBar)
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setPadding(32, 48, 32, 24);
@@ -78,7 +76,6 @@ public class MailboxActivity extends AppCompatActivity {
         topBar.addView(spacer);
         mainLayout.addView(topBar);
 
-        // 中间生成邮箱内容区
         LinearLayout centerArea = new LinearLayout(this);
         centerArea.setOrientation(LinearLayout.VERTICAL);
         centerArea.setGravity(Gravity.CENTER);
@@ -87,7 +84,6 @@ public class MailboxActivity extends AppCompatActivity {
         centerArea.setLayoutParams(centerLp);
         centerArea.setPadding(48, 0, 48, 0);
 
-        // MD3 风格卡片容器 (Container)
         LinearLayout cardBox = new LinearLayout(this);
         cardBox.setOrientation(LinearLayout.VERTICAL);
         cardBox.setGravity(Gravity.CENTER);
@@ -95,7 +91,7 @@ public class MailboxActivity extends AppCompatActivity {
         
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(MD3_SURFACE_CONTAINER);
-        cardBg.setCornerRadius(48); // MD3 大圆角
+        cardBg.setCornerRadius(48);
         cardBox.setBackground(cardBg);
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
@@ -119,14 +115,13 @@ public class MailboxActivity extends AppCompatActivity {
         tvTip.setLayoutParams(tipLp);
         cardBox.addView(tvTip);
 
-        // MD3 实体按钮 (Filled Button - 胶丸形紫色按钮)
         Button btnCopy = new Button(this);
         btnCopy.setText("📋 复制电子邮件");
         btnCopy.setTextColor(MD3_ON_PRIMARY);
         
         GradientDrawable btnCopyBg = new GradientDrawable();
         btnCopyBg.setColor(MD3_PRIMARY);
-        btnCopyBg.setCornerRadius(50); // 大圆角药丸
+        btnCopyBg.setCornerRadius(50);
         btnCopy.setBackground(btnCopyBg);
 
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
@@ -142,7 +137,6 @@ public class MailboxActivity extends AppCompatActivity {
         cardBox.addView(btnCopy);
         centerArea.addView(cardBox);
 
-        // MD3 轮廓按钮 / 文本按钮风格 (Text Button - 更改/生成新邮箱)
         Button btnChange = new Button(this);
         btnChange.setText("🔄 更改 / 生成新邮箱");
         btnChange.setBackgroundColor(Color.TRANSPARENT);
@@ -156,7 +150,6 @@ public class MailboxActivity extends AppCompatActivity {
 
         mainLayout.addView(centerArea);
 
-        // 底部导航栏 (MD3 风格)
         LinearLayout bottomNav = new LinearLayout(this);
         bottomNav.setOrientation(LinearLayout.HORIZONTAL);
         bottomNav.setBackgroundColor(MD3_SURFACE_CONTAINER);
@@ -191,7 +184,6 @@ public class MailboxActivity extends AppCompatActivity {
 
         drawerLayout.addView(mainLayout);
 
-        // --- 左侧抽屉菜单结构（历史邮箱） ---
         LinearLayout drawerContent = new LinearLayout(this);
         drawerContent.setOrientation(LinearLayout.VERTICAL);
         drawerContent.setBackgroundColor(MD3_SURFACE);
@@ -218,7 +210,6 @@ public class MailboxActivity extends AppCompatActivity {
 
         setContentView(drawerLayout);
 
-        // 初始化加载邮箱
         List<MailAccount> accounts = storage.getAccounts();
         if (!accounts.isEmpty()) {
             currentAccount = accounts.get(0);
@@ -227,6 +218,58 @@ public class MailboxActivity extends AppCompatActivity {
             generateNewMail();
         }
         refreshDrawerHistory();
+
+        // 启动时检查更新与远程公告
+        checkRemoteConfig();
+    }
+
+    private void checkRemoteConfig() {
+        MailApi.fetchAppConfig(new MailApi.ApiCallback<AppConfig>() {
+            @Override
+            public void onSuccess(AppConfig config) {
+                mainHandler.post(() -> {
+                    int localVersionCode = getLocalVersionCode();
+
+                    if (config.versionCode > localVersionCode) {
+                        AlertDialog.Builder builder = new AlertDialog.Builder(MailboxActivity.this)
+                                .setTitle("发现新版本 v" + config.versionName)
+                                .setMessage(config.updateLog)
+                                .setPositiveButton("立即更新", (dialog, which) -> {
+                                    if (config.updateUrl != null && !config.updateUrl.isEmpty()) {
+                                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(config.updateUrl));
+                                        startActivity(intent);
+                                    }
+                                });
+
+                        if (config.forceUpdate) {
+                            builder.setCancelable(false);
+                        } else {
+                            builder.setNegativeButton("稍后再说", null);
+                        }
+                        builder.show();
+                    } else if (config.showNotice) {
+                        new AlertDialog.Builder(MailboxActivity.this)
+                                .setTitle(config.noticeTitle)
+                                .setMessage(config.noticeContent)
+                                .setPositiveButton("我知道了", null)
+                                .show();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String error) {
+                // 网络失败时忽略，保障离线/弱网体验
+            }
+        });
+    }
+
+    private int getLocalVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 1;
+        }
     }
 
     private void generateNewMail() {
