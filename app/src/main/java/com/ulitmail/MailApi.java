@@ -191,7 +191,7 @@ public class MailApi {
     public static void fetchAppConfig(ApiCallback<AppConfig> callback) {
         new Thread(() -> {
             try {
-                String jsonUrl = "http://ftp6310801.host104.abeiyun.cn/config.json"; 
+                String jsonUrl = ""; 
                 String response = sendRequest("GET", jsonUrl, null, null);
                 
                 JSONObject json = new JSONObject(response);
