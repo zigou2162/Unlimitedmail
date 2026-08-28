@@ -191,7 +191,7 @@ public class MailApi {
     public static void fetchAppConfig(ApiCallback<AppConfig> callback) {
         new Thread(() -> {
             try {
-                String jsonUrl = ""; 
+                String jsonUrl = "对接后台格式http://域名/IP/config.json"; 
                 String response = sendRequest("GET", jsonUrl, null, null);
                 
                 JSONObject json = new JSONObject(response);
